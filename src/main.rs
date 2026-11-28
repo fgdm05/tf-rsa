@@ -24,6 +24,9 @@
 // Algoritmo de Euclides Estendido
 // https://pt.wikipedia.org/wiki/Algoritmo_de_Euclides_estendido
 
+use core::fmt;
+use std::env;
+
 // R[k+1] = R[k-1] - R[k](int)(R[k-1]/R[k]) 
 /*********************************************
 *  Recebe dois inteiros não negativos a e b
@@ -32,7 +35,6 @@
 * e a terceira o valor v tais que
 *   a*u + b*v = mdc(a,b)
 **********************************************/
-
 use num_bigint::{BigInt, BigUint, RandBigInt, ToBigInt};
 use num_integer::Integer;
 use num_traits::{One, Zero};
@@ -165,13 +167,26 @@ pub struct ChavePublica {
     pub n: BigUint,
     pub e: BigUint,
 }
+
 pub struct ChavePrivada {
     pub n: BigUint,
     pub d: BigUint,
 }
 
-pub fn gerar_chaves(bits: u64) -> (ChavePublica, ChavePrivada) {
-    let e = BigUint::from(65537u64);
+impl fmt::Display for ChavePublica {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Chave Publica (\n\tn: {} \n\te: {}\n)", self.n, self.e)
+    }
+}
+
+impl fmt::Display for ChavePrivada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Chave Privada (\n\tn: {} \n\td: {}\n)", self.n, self.d)
+    }
+}
+
+pub fn gerar_chaves(bits: u64, e: u64) -> (ChavePublica, ChavePrivada) {
+    let e = BigUint::from(e);
     let um = BigUint::one();
     let bits_chaves = bits / 2;
     loop {
@@ -193,15 +208,47 @@ pub fn gerar_chaves(bits: u64) -> (ChavePublica, ChavePrivada) {
     }
 }
 
+fn validar_entrada(args: &Vec<String>) -> Result<(u64, u64), String> {
+    if args.len() < 3 {
+        return Err(String::from("rsa <bits> <e>\nexemplo: rsa 1024 65537\n"))
+    }
+    let bits: u64 = args[1].parse()
+        .map_err(|_| String::from("bits deve ser um inteiro positivo válido"))?;
+
+    (bits >= 16)
+        .then_some(())
+        .ok_or_else(|| String::from("bits deve ser no mínimo 16"))?;
+
+    let e: u64 = args[2].parse()
+        .map_err(|_| String::from("e deve ser um inteiro positivo válido"))?;
+
+    (e >= 3 && e % 2 == 1)
+        .then_some(())
+        .ok_or_else(|| String::from("e deve ser um número ímpar maior ou igual a 3"))?;
+    Ok((bits, e))
+}
+
+/// Parâmetros (bits, e)
 fn main() {
-    let (pub_key, priv_key) = gerar_chaves(1024);
+    let args: Vec<String> = env::args().collect();
+    let (bits, e) = match validar_entrada(&args) {
+        Ok(x) => x,
+        Err(s) => {
+            eprint!("{s}");
+            return;
+        }
+    };
+    
+    let (pub_key, priv_key) = gerar_chaves(bits, e);
 
     let msg = BigUint::from(123456789u64);
     let cifrado = msg.modpow(&pub_key.e, &pub_key.n);
     let decifrado = cifrado.modpow(&priv_key.d, &priv_key.n);
 
     assert_eq!(msg, decifrado);
-    println!("Original:  {}", msg);
-    println!("Cifrado:   {}", cifrado);
-    println!("Decifrado: {}", decifrado);
+    println!("Chave pública:    {}", pub_key);
+    println!("Chave privada:    {}", priv_key);
+    println!("Original:         {}", msg);
+    println!("Cifrado:          {}", cifrado);
+    println!("Decifrado:        {}", decifrado);
 }
